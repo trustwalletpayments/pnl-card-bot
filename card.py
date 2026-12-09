@@ -1,7 +1,7 @@
 import io
 import os
 from PIL import Image, ImageDraw, ImageFont
-from template_data import BASE_CLEAN_PNG
+from template_data import BASE_CLEAN_PNG, BARS_PNG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
@@ -124,12 +124,25 @@ def render(data):
     by = BADGE["y0"] + (BADGE["y1"] - BADGE["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
     d.text((bx, by), letter, font=bf, fill=WHITE)
 
-    nf = ImageFont.truetype(SEMI, COIN_NAME["size"])
+    cf = ImageFont.truetype(MED, CHIP["size"])
+    perp_label = "Perp"
+    cross_label = f"{data['mode']} {data['leverage']:g}X"
+    pb = d.textbbox((0, 0), perp_label, font=cf)
+    cb = d.textbbox((0, 0), cross_label, font=cf)
+    perp_w = (pb[2] - pb[0]) + 2 * PERP["pad_x"]
+    cross_w = (cb[2] - cb[0]) + 2 * CROSS["pad_x"]
+
+    # shrink the ticker instead of pushing the chips past the card
+    size = COIN_NAME["size"]
+    nf = ImageFont.truetype(SEMI, size)
     nb = d.textbbox((0, 0), data["coin"], font=nf)
     nw = nb[2] - nb[0]
-    d.text((COIN_NAME["left"], COIN_NAME["bottom"] - nb[3]), data["coin"], font=nf, fill=WHITE)
-
-    cf = ImageFont.truetype(MED, CHIP["size"])
+    while COIN_NAME["left"] + nw + PERP["gap_after_name"] + perp_w + CROSS["gap_after_perp"] + cross_w > 782 and size > 18:
+        size -= 1
+        nf = ImageFont.truetype(SEMI, size)
+        nb = d.textbbox((0, 0), data["coin"], font=nf)
+        nw = nb[2] - nb[0]
+    d.text((COIN_NAME["left"] - nb[0], COIN_NAME["bottom"] - nb[3]), data["coin"], font=nf, fill=WHITE)
 
     def chip(x, label, pad_x, bottom):
         b = d.textbbox((0, 0), label, font=cf)
@@ -140,9 +153,10 @@ def render(data):
         d.text((x + round((w - tw) / 2) - b[0], bottom - b[3]), label, font=cf, fill=WHITE)
         return x + w
 
-    perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], "Perp", PERP["pad_x"], PERP["bottom"])
-    lev_label = f"{data['leverage']:g}X"
-    chip(perp_r + CROSS["gap_after_perp"], f"{data['mode']} {lev_label}", CROSS["pad_x"], CROSS["bottom"])
+    perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], perp_label, PERP["pad_x"], PERP["bottom"])
+    cross_r = chip(perp_r + CROSS["gap_after_perp"], cross_label, CROSS["pad_x"], CROSS["bottom"])
+    bars = Image.open(io.BytesIO(BARS_PNG))
+    im.paste(bars, (cross_r + 15, 206))
 
     pnl_color = GREEN if data["pnl"] >= 0 else RED
     roi_color = GREEN if data["roi"] >= 0 else RED
