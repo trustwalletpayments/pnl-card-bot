@@ -1,6 +1,8 @@
 import logging
 import os
 import random
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from telegram import Update
 from telegram.ext import (
@@ -159,7 +161,25 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return ConversationHandler.END
 
 
+def _health_server():
+    port = int(os.environ.get("PORT", "8080"))
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a):
+            pass
+
+    HTTPServer(("0.0.0.0", port), H).serve_forever()
+
+
 def main():
+    if not TOKEN:
+        raise SystemExit("BOT_TOKEN missing")
+    threading.Thread(target=_health_server, daemon=True).start()
     app = Application.builder().token(TOKEN).build()
     conv = ConversationHandler(
         entry_points=[CommandHandler("start", start), CommandHandler("new", newcard)],
