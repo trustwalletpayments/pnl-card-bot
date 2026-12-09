@@ -142,7 +142,16 @@ def render(data):
         nf = ImageFont.truetype(SEMI, size)
         nb = d.textbbox((0, 0), data["coin"], font=nf)
         nw = nb[2] - nb[0]
-    d.text((COIN_NAME["left"] - nb[0], COIN_NAME["bottom"] - nb[3]), data["coin"], font=nf, fill=WHITE)
+    # draw the ticker so its ink left edge lands exactly at COIN_NAME["left"]
+    # (Pillow can add a small side-bearing offset; paste cropped ink to be exact)
+    tw = nb[2] - nb[0]; th = nb[3] - nb[1]
+    ink = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    idr = ImageDraw.Draw(ink)
+    idr.text((-nb[0], -nb[1]), data["coin"], font=nf, fill=WHITE + (255,))
+    ipx = ink.load()
+    lead = next(x for x in range(tw) if any(ipx[x, y][3] > 10 for y in range(th)))
+    ink = ink.crop((lead, 0, tw, th))
+    im.paste(ink, (COIN_NAME["left"], COIN_NAME["bottom"] - th), ink)
 
     def chip(x, label, pad_x, bottom):
         b = d.textbbox((0, 0), label, font=cf)
@@ -155,8 +164,16 @@ def render(data):
 
     perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], perp_label, PERP["pad_x"], PERP["bottom"])
     cross_r = chip(perp_r + CROSS["gap_after_perp"], cross_label, CROSS["pad_x"], CROSS["bottom"])
-    bars = Image.open(io.BytesIO(BARS_PNG))
-    im.paste(bars, (cross_r + 15, 206))
+    bars = Image.open(io.BytesIO(BARS_PNG)).convert("RGBA")
+    bpx = bars.load()
+    for yy in range(bars.size[1]):
+        for xx in range(bars.size[0]):
+            r, g, b, a = bpx[xx, yy]
+            if r + g + b > 60:
+                bpx[xx, yy] = (GREEN[0], GREEN[1], GREEN[2], a)
+            else:
+                bpx[xx, yy] = (0, 0, 0, 0)
+    im.paste(bars, (cross_r + 15, 206), bars)
 
     pnl_color = GREEN if data["pnl"] >= 0 else RED
     roi_color = GREEN if data["roi"] >= 0 else RED
