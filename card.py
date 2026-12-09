@@ -1,7 +1,7 @@
 import io
 import os
 from PIL import Image, ImageDraw, ImageFont
-from template_data import BASE_CLEAN_JPG, HANDLE_PNG
+from template_data import BASE_CLEAN_PNG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
@@ -17,11 +17,11 @@ MED = os.path.join(FONTS, "font_medium.ttf")
 SEMI = os.path.join(FONTS, "font_semibold.ttf")
 
 CANVAS = (828, 728)
+BADGE = dict(x0=30, y0=203, x1=61, y1=234, radius=5, size=20, fill=(83, 161, 119))
 COIN_NAME = dict(left=74, bottom=229, size=30)
 CHIP = dict(y0=203, y1=234, radius=4, size=21)
 PERP = dict(pad_x=13, bottom=230, gap_after_name=6)
 CROSS = dict(pad_x=11, bottom=226, gap_after_perp=4)
-HANDLE = dict(offset_x=13, y=207)
 
 VALUES = {
     "current_pnl":  dict(anchor="left",  x=55,  bottom=133, size=27),
@@ -86,9 +86,19 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
 
 
 def render(data, margin_ratio_pct):
-    im = Image.open(io.BytesIO(BASE_CLEAN_JPG)).convert("RGB")
+    im = Image.open(io.BytesIO(BASE_CLEAN_PNG)).convert("RGB")
     assert im.size == CANVAS
     d = ImageDraw.Draw(im)
+
+    # coin badge: our own rounded tile so any ticker works
+    d.rounded_rectangle([BADGE["x0"], BADGE["y0"], BADGE["x1"], BADGE["y1"]],
+                        radius=BADGE["radius"], fill=BADGE["fill"])
+    bf = ImageFont.truetype(SEMI, BADGE["size"])
+    letter = data["coin"][:1]
+    lb = d.textbbox((0, 0), letter, font=bf)
+    bx = BADGE["x0"] + (BADGE["x1"] - BADGE["x0"] - (lb[2] - lb[0])) // 2 - lb[0]
+    by = BADGE["y0"] + (BADGE["y1"] - BADGE["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
+    d.text((bx, by), letter, font=bf, fill=WHITE)
 
     nf = ImageFont.truetype(SEMI, COIN_NAME["size"])
     nb = d.textbbox((0, 0), data["coin"], font=nf)
@@ -108,9 +118,7 @@ def render(data, margin_ratio_pct):
 
     perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], "Perp", PERP["pad_x"], PERP["bottom"])
     lev_label = f"{data['leverage']:g}x"
-    cross_r = chip(perp_r + CROSS["gap_after_perp"], f"{data['mode']} {lev_label}", CROSS["pad_x"], CROSS["bottom"])
-    handle = Image.open(io.BytesIO(HANDLE_PNG)).convert("RGB")
-    im.paste(handle, (cross_r + HANDLE["offset_x"], HANDLE["y"]))
+    chip(perp_r + CROSS["gap_after_perp"], f"{data['mode']} {lev_label}", CROSS["pad_x"], CROSS["bottom"])
 
     pnl_color = GREEN if data["pnl"] >= 0 else RED
     roi_color = GREEN if data["roi"] >= 0 else RED
@@ -133,7 +141,7 @@ def render(data, margin_ratio_pct):
     V("realized",     signed(data["realized"]), realized_color)
 
     out = io.BytesIO()
-    im.save(out, format="JPEG", quality=95)
+    im.save(out, format="PNG", optimize=True)
     out.seek(0)
-    out.name = "pnl.jpg"
+    out.name = "pnl.png"
     return out
