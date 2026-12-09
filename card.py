@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
 
 WHITE = (255, 255, 255)
-GREEN = (90, 166, 120)
+GREEN = (89, 160, 123)
 RED = (219, 61, 86)
 CHIP_FILL = (34, 34, 34)
 CHIP_BORDER = (81, 81, 81)
@@ -24,17 +24,17 @@ PERP = dict(pad_x=13, bottom=230, gap_after_name=6)
 CROSS = dict(pad_x=11, bottom=226, gap_after_perp=4)
 
 VALUES = {
-    "current_pnl":  dict(anchor="left",  x=55,  bottom=133, size=27),
-    "size_top":     dict(anchor="right", x=772, bottom=133, size=27),
-    "pnl":          dict(anchor="left",  x=31,  bottom=336, size=35),
-    "roi":          dict(anchor="right", x=796, bottom=336, size=35),
-    "size":         dict(anchor="left",  x=31,  bottom=427, size=27),
-    "margin":       dict(anchor="left",  x=292, bottom=427, size=27),
-    "margin_ratio": dict(anchor="right", x=798, bottom=427, size=27),
-    "entry":        dict(anchor="left",  x=31,  bottom=519, size=28),
-    "mark":         dict(anchor="left",  x=293, bottom=519, size=28),
-    "liq":          dict(anchor="right", x=793, bottom=519, size=28),
-    "realized":     dict(anchor="right", x=731, bottom=581, size=23),
+    "current_pnl":  dict(anchor="left",  x=55,  bottom=133, size=29),
+    "size_top":     dict(anchor="right", x=772, bottom=133, size=29),
+    "pnl":          dict(anchor="left",  x=31,  bottom=336, size=37),
+    "roi":          dict(anchor="right", x=796, bottom=336, size=37),
+    "size":         dict(anchor="left",  x=31,  bottom=427, size=29),
+    "margin":       dict(anchor="left",  x=292, bottom=427, size=29),
+    "margin_ratio": dict(anchor="right", x=798, bottom=427, size=29),
+    "entry":        dict(anchor="left",  x=31,  bottom=519, size=29),
+    "mark":         dict(anchor="left",  x=293, bottom=519, size=29),
+    "liq":          dict(anchor="right", x=793, bottom=519, size=29),
+    "realized":     dict(anchor="right", x=731, bottom=581, size=24),
 }
 
 
@@ -46,7 +46,7 @@ def signed(v, suffix=""):
     return f"{'+' if v >= 0 else '-'}{abs(v):,.2f}{suffix}"
 
 
-def put(draw, text, *, anchor, x, bottom, size, color=WHITE, font_path=REG):
+def put(draw, text, *, anchor, x, bottom, size, color=WHITE, font_path=MED):
     f = ImageFont.truetype(font_path, size)
     b = draw.textbbox((0, 0), text, font=f)
     px = x if anchor == "left" else x - b[2]
