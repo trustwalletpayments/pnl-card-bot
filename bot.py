@@ -1,6 +1,5 @@
 import logging
 import os
-import random
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -148,8 +147,7 @@ async def got_margin(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     d = context.user_data
     data = calc(d["coin"], d["mode"], d["leverage"], d["side"], d["entry"], d["mark"], d["margin"])
-    margin_ratio = random.uniform(0.1, 5.0)  # random, shown green
-    img = render(data, margin_ratio)
+    img = render(data)
 
     await update.message.reply_photo(photo=img, caption=f"{data['coin']} {data['mode']} {data['leverage']:g}x {data['side']}")
     await update.message.reply_text("Send /new to make another.")

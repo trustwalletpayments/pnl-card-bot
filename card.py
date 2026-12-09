@@ -17,6 +17,8 @@ MED = os.path.join(FONTS, "font_medium.ttf")
 SEMI = os.path.join(FONTS, "font_semibold.ttf")
 
 CANVAS = (828, 728)
+WALLET = 100_000.0
+MMR = 0.004
 BADGE = dict(x0=30, y0=203, x1=61, y1=234, radius=5, size=20,
              fill=(83, 161, 119), fill_short=(200, 65, 85))
 COIN_NAME = dict(left=74, bottom=229, size=30)
@@ -62,14 +64,17 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
     size = margin * lev
     if side.upper() == "LONG":
         pnl = (mark - entry) / entry * size
-        # standard USDT-M estimate: isolated/cross uses maintenance margin buffer
-        liq = entry * (1 - 1 / lev + 0.004)
     else:
         pnl = (entry - mark) / entry * size
-        liq = entry * (1 + 1 / lev - 0.004)
     roi = (pnl / margin) * 100
     # realized pnl shows fees cut (open+close taker, USDT-M default 0.05% each side)
     realized = -(size * 0.0005 * 2)
+    # cross margin against a fixed 100k wallet: liq happens when equity hits maintenance margin
+    mm = size * MMR
+    if side.upper() == "LONG":
+        liq = entry * (1 - (WALLET - mm) / size)
+    else:
+        liq = entry * (1 + (WALLET - mm) / size)
     return {
         "coin": coin.strip().upper(),
         "mode": mode.strip().capitalize(),
@@ -81,12 +86,13 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
         "size": size,
         "pnl": pnl,
         "roi": roi,
-        "liq": max(liq, 0),
+        "liq": liq if liq > 0 else 0.0,
+        "margin_ratio": mm / WALLET * 100,
         "realized": realized,
     }
 
 
-def render(data, margin_ratio_pct):
+def render(data):
     im = Image.open(io.BytesIO(BASE_CLEAN_PNG)).convert("RGB")
     assert im.size == CANVAS
     d = ImageDraw.Draw(im)
@@ -136,10 +142,10 @@ def render(data, margin_ratio_pct):
     V("roi",          signed(data["roi"], "%"), roi_color)
     V("size",         money(data["size"]), WHITE)
     V("margin",       money(data["margin"]), WHITE)
-    V("margin_ratio", f"{margin_ratio_pct:.2f}%", GREEN)
+    V("margin_ratio", f"{data['margin_ratio']:.2f}%", GREEN)
     V("entry",        money(data["entry"]), WHITE)
     V("mark",         money(data["mark"]), WHITE)
-    V("liq",          money(data["liq"]), WHITE)
+    V("liq",          money(data["liq"]) if data["liq"] > 0 else "--", WHITE)
     V("realized",     signed(data["realized"]), realized_color)
 
     out = io.BytesIO()
