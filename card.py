@@ -119,7 +119,7 @@ def render(data, margin_ratio_pct):
         return x + w
 
     perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], "Perp", PERP["pad_x"], PERP["bottom"])
-    lev_label = f"{data['leverage']:g}x"
+    lev_label = f"{data['leverage']:g}X"
     chip(perp_r + CROSS["gap_after_perp"], f"{data['mode']} {lev_label}", CROSS["pad_x"], CROSS["bottom"])
 
     pnl_color = GREEN if data["pnl"] >= 0 else RED
