@@ -17,7 +17,8 @@ MED = os.path.join(FONTS, "font_medium.ttf")
 SEMI = os.path.join(FONTS, "font_semibold.ttf")
 
 CANVAS = (828, 728)
-BADGE = dict(x0=30, y0=203, x1=61, y1=234, radius=5, size=20, fill=(83, 161, 119))
+BADGE = dict(x0=30, y0=203, x1=61, y1=234, radius=5, size=20,
+             fill=(83, 161, 119), fill_short=(200, 65, 85))
 COIN_NAME = dict(left=74, bottom=229, size=30)
 CHIP = dict(y0=203, y1=234, radius=4, size=21)
 PERP = dict(pad_x=13, bottom=230, gap_after_name=6)
@@ -90,11 +91,12 @@ def render(data, margin_ratio_pct):
     assert im.size == CANVAS
     d = ImageDraw.Draw(im)
 
-    # coin badge: our own rounded tile so any ticker works
+    # side badge: green L for long, red S for short
+    fill = BADGE["fill"] if data["side"] == "LONG" else BADGE["fill_short"]
     d.rounded_rectangle([BADGE["x0"], BADGE["y0"], BADGE["x1"], BADGE["y1"]],
-                        radius=BADGE["radius"], fill=BADGE["fill"])
+                        radius=BADGE["radius"], fill=fill)
     bf = ImageFont.truetype(SEMI, BADGE["size"])
-    letter = data["coin"][:1]
+    letter = "L" if data["side"] == "LONG" else "S"
     lb = d.textbbox((0, 0), letter, font=bf)
     bx = BADGE["x0"] + (BADGE["x1"] - BADGE["x0"] - (lb[2] - lb[0])) // 2 - lb[0]
     by = BADGE["y0"] + (BADGE["y1"] - BADGE["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
