@@ -45,6 +45,11 @@ def money(v):
     return f"{abs(v):,.2f}"
 
 
+def price(v):
+    v = abs(v)
+    return f"{v:,.2f}" if v >= 1 else f"{v:.8f}".rstrip("0")
+
+
 def signed(v, suffix=""):
     return f"{'+' if v >= 0 else '-'}{abs(v):,.2f}{suffix}"
 
@@ -154,9 +159,9 @@ def render(data):
     V("size",         money(data["size"]), WHITE)
     V("margin",       money(data["margin"]), WHITE)
     V("margin_ratio", f"{data['margin_ratio']:.2f}%", GREEN)
-    V("entry",        money(data["entry"]), WHITE)
-    V("mark",         money(data["mark"]), WHITE)
-    V("liq",          money(data["liq"]) if data["liq"] > 0 else "--", WHITE)
+    V("entry",        price(data["entry"]), WHITE)
+    V("mark",         price(data["mark"]), WHITE)
+    V("liq",          price(data["liq"]) if data["liq"] > 0 else "--", WHITE)
     V("realized",     signed(data["realized"]), realized_color)
 
     out = io.BytesIO()
