@@ -92,6 +92,18 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
     }
 
 
+def smooth_round(im, box, radius, fill, outline=None, width=1, scale=8):
+    """Antialiased rounded rectangle (PIL draws hard pixel steps at 1x)."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    layer = Image.new("RGBA", (w * scale, h * scale), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).rounded_rectangle(
+        [0, 0, w * scale - 1, h * scale - 1], radius=radius * scale,
+        fill=fill + (255,), outline=(outline + (255,)) if outline else None, width=width * scale)
+    layer = layer.resize((w, h), Image.LANCZOS)
+    im.paste(layer, (x0, y0), layer)
+
+
 def render(data):
     im = Image.open(io.BytesIO(BASE_CLEAN_PNG)).convert("RGB")
     assert im.size == CANVAS
@@ -99,8 +111,7 @@ def render(data):
 
     # side badge: green L for long, red S for short
     fill = BADGE["fill"] if data["side"] == "LONG" else BADGE["fill_short"]
-    d.rounded_rectangle([BADGE["x0"], BADGE["y0"], BADGE["x1"], BADGE["y1"]],
-                        radius=BADGE["radius"], fill=fill)
+    smooth_round(im, [BADGE["x0"], BADGE["y0"], BADGE["x1"], BADGE["y1"]], BADGE["radius"], fill)
     bf = ImageFont.truetype(SEMI, BADGE["size"])
     letter = "L" if data["side"] == "LONG" else "S"
     lb = d.textbbox((0, 0), letter, font=bf)
@@ -119,8 +130,8 @@ def render(data):
         b = d.textbbox((0, 0), label, font=cf)
         tw = b[2] - b[0]
         w = tw + pad_x * 2
-        d.rounded_rectangle([x, CHIP["y0"], x + w, CHIP["y1"]], radius=CHIP["radius"],
-                            fill=CHIP_FILL, outline=CHIP_BORDER, width=1)
+        smooth_round(im, [x, CHIP["y0"], x + w, CHIP["y1"]], CHIP["radius"],
+                     CHIP_FILL, CHIP_BORDER, width=1)
         d.text((x + round((w - tw) / 2) - b[0], bottom - b[3]), label, font=cf, fill=WHITE)
         return x + w
 
