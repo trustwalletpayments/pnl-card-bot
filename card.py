@@ -59,13 +59,13 @@ GEO_FULL = dict(base=BASE_CLEAN_PNG, bars=BARS_PNG, canvas=CANVAS,
 
 GEO_COMPACT = dict(
     base=COMPACT_BASE_PNG, bars=COMPACT_BARS_PNG, canvas=(828, 454),
-    badge=dict(x0=30, y0=21, x1=61, y1=52, radius=5, size=20,
-               fill=(83, 161, 119), fill_short=(200, 65, 85)),
-    coin=dict(left=72, bottom=47, size=31),
-    chip=dict(y0=21, y1=52, radius=4, size=21),
-    perp=dict(pad_x=10, bottom=47, gap_after_name=6),
-    cross=dict(pad_x=11, bottom=43, gap_after_perp=5),
-    bars_gap=14, bars_y=25, right=790, values=COMPACT_VALUES)
+    badge=dict(x0=30, y0=21, x1=61, y1=52, radius=5, size=23, dx=1, dy=1,
+               fill=(83, 161, 119), fill_short=(246, 60, 84)),
+    coin=dict(left=71, bottom=48, size=32, font=REG),
+    chip=dict(y0=21, y1=52, radius=4, size=22, font=REG),
+    perp=dict(pad_x=9.5, bottom=48, gap_after_name=7),
+    cross=dict(pad_x=9.5, bottom=44, gap_after_perp=5),
+    bars_gap=14, bars_y=24, right=790, values=COMPACT_VALUES)
 
 
 def money(v):
@@ -103,6 +103,7 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
     realized = -(size * 0.0005 * 2)
     # cross margin against a fixed 100k wallet: liq happens when equity hits maintenance margin
     mm = size * MMR
+    equity = WALLET + pnl
     if side.upper() == "LONG":
         liq = entry * (1 - (WALLET - mm) / size)
     else:
@@ -119,7 +120,7 @@ def calc(coin, mode, leverage, side, entry, mark, margin):
         "pnl": pnl,
         "roi": roi,
         "liq": liq if liq > 0 else 0.0,
-        "margin_ratio": mm / WALLET * 100,
+        "margin_ratio": (mm / equity * 100) if equity > 0 else 0.0,
         "realized": realized,
     }
 
@@ -148,14 +149,14 @@ def render(data, style="full"):
     # side badge: green L for long, red S for short
     fill = B["fill"] if data["side"] == "LONG" else B["fill_short"]
     smooth_round(im, [B["x0"], B["y0"], B["x1"], B["y1"]], B["radius"], fill)
-    bf = ImageFont.truetype(SEMI, B["size"])
+    bf = ImageFont.truetype(B.get("font", SEMI), B["size"])
     letter = "L" if data["side"] == "LONG" else "S"
     lb = d.textbbox((0, 0), letter, font=bf)
-    bx = B["x0"] + (B["x1"] - B["x0"] - (lb[2] - lb[0])) // 2 - lb[0]
-    by = B["y0"] + (B["y1"] - B["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
+    bx = B["x0"] + (B["x1"] - B["x0"] - (lb[2] - lb[0])) // 2 - lb[0] + B.get("dx", 0)
+    by = B["y0"] + (B["y1"] - B["y0"] - (lb[3] - lb[1])) // 2 - lb[1] + B.get("dy", 0)
     d.text((bx, by), letter, font=bf, fill=WHITE)
 
-    cf = ImageFont.truetype(MED, CH["size"])
+    cf = ImageFont.truetype(CH.get("font", MED), CH["size"])
     perp_label = "Perp"
     cross_label = f"{data['mode']} {data['leverage']:g}X"
     pb = d.textbbox((0, 0), perp_label, font=cf)
@@ -165,12 +166,12 @@ def render(data, style="full"):
 
     # shrink the ticker instead of pushing the chips past the card
     size = C["size"]
-    nf = ImageFont.truetype(SEMI, size)
+    nf = ImageFont.truetype(C.get("font", SEMI), size)
     nb = d.textbbox((0, 0), data["coin"], font=nf)
     nw = nb[2] - nb[0]
     while C["left"] + nw + P["gap_after_name"] + perp_w + X["gap_after_perp"] + cross_w > geo["right"] and size > 18:
         size -= 1
-        nf = ImageFont.truetype(SEMI, size)
+        nf = ImageFont.truetype(C.get("font", SEMI), size)
         nb = d.textbbox((0, 0), data["coin"], font=nf)
         nw = nb[2] - nb[0]
     # draw the ticker so its ink left edge lands exactly at C["left"]
@@ -187,7 +188,7 @@ def render(data, style="full"):
     def chip(x, label, pad_x, bottom):
         b = d.textbbox((0, 0), label, font=cf)
         tw2 = b[2] - b[0]
-        w = tw2 + pad_x * 2
+        w = round(tw2 + pad_x * 2)
         smooth_round(im, [x, CH["y0"], x + w, CH["y1"]], CH["radius"],
                      CHIP_FILL, CHIP_BORDER, width=1)
         d.text((x + round((w - tw2) / 2) - b[0], bottom - b[3]), label, font=cf, fill=WHITE)
@@ -209,6 +210,9 @@ def render(data, style="full"):
     pnl_color = GREEN if data["pnl"] >= 0 else RED
     roi_color = GREEN if data["roi"] >= 0 else RED
     realized_color = GREEN if data["realized"] >= 0 else RED
+    # with a 100k wallet the risk ratio is < 1%, so keep 4 decimals to show real movement
+    ratio = data["margin_ratio"]
+    ratio_text = f"{ratio:.4f}%" if ratio < 1 else f"{ratio:.2f}%"
     items = [
         ("current_pnl",  signed(data["pnl"]), pnl_color),
         ("size_top",     money(data["size"]), WHITE),
@@ -216,7 +220,7 @@ def render(data, style="full"):
         ("roi",          signed(data["roi"], "%"), roi_color),
         ("size",         money(data["size"]), WHITE),
         ("margin",       money(data["margin"]), WHITE),
-        ("margin_ratio", f"{data['margin_ratio']:.2f}%", GREEN),
+        ("margin_ratio", ratio_text, GREEN),
         ("entry",        price(data["entry"]), WHITE),
         ("mark",         price(data["mark"]), WHITE),
         ("liq",          price(data["liq"]) if data["liq"] > 0 else "--", WHITE),
