@@ -109,10 +109,16 @@ def smooth_round(im, box, radius, fill, outline=None, width=1, scale=8):
     im.paste(layer, (x0, y0), layer)
 
 
-def render(data):
+def render(data, style="full"):
     im = Image.open(io.BytesIO(BASE_CLEAN_PNG)).convert("RGB")
     assert im.size == CANVAS
     d = ImageDraw.Draw(im)
+
+    simple = style == "simple"
+    # simple panel drops the baked-in Account Overview / PnL-based Close All row
+    if simple:
+        d.rectangle([0, 0, 827, 168], fill=(0, 0, 0))            # account overview row
+        d.rectangle([28, 555, 810, 592], fill=(0, 0, 0))          # realized row (label + value + chevron)
 
     # side badge: green L for long, red S for short
     fill = BADGE["fill"] if data["side"] == "LONG" else BADGE["fill_short"]
@@ -183,8 +189,9 @@ def render(data):
         s = VALUES[key]
         put(d, text, anchor=s["anchor"], x=s["x"], bottom=s["bottom"], size=s["size"], color=color)
 
-    V("current_pnl",  signed(data["pnl"]), pnl_color)
-    V("size_top",     money(data["size"]), WHITE)
+    if not simple:
+        V("current_pnl",  signed(data["pnl"]), pnl_color)
+        V("size_top",     money(data["size"]), WHITE)
     V("pnl",          signed(data["pnl"]), pnl_color)
     V("roi",          signed(data["roi"], "%"), roi_color)
     V("size",         money(data["size"]), WHITE)
@@ -193,7 +200,8 @@ def render(data):
     V("entry",        price(data["entry"]), WHITE)
     V("mark",         price(data["mark"]), WHITE)
     V("liq",          price(data["liq"]) if data["liq"] > 0 else "--", WHITE)
-    V("realized",     signed(data["realized"]), realized_color)
+    if not simple:
+        V("realized",     signed(data["realized"]), realized_color)
 
     out = io.BytesIO()
     im.save(out, format="PNG", optimize=True)

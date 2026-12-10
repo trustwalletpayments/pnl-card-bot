@@ -3,9 +3,10 @@ import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
+    CallbackQueryHandler,
     CommandHandler,
     ConversationHandler,
     ContextTypes,
@@ -30,7 +31,8 @@ ACTIVATION_CODE = os.environ.get("ACTIVATION_CODE", "nextboss")
     ENTRY,
     MARK,
     MARGIN,
-) = range(8)
+    CHOOSE_STYLE,
+) = range(9)
 
 activated = set()
 
@@ -62,7 +64,25 @@ async def newcard(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Enter activation code:")
         return ASK_CODE
     context.user_data.clear()
-    await update.message.reply_text("Coin name? (e.g. ETHUSDT)")
+    context.user_data["style"] = "full"
+    keyboard = [
+        [
+            InlineKeyboardButton("Full panel", callback_data="style_full"),
+            InlineKeyboardButton("Simple panel", callback_data="style_simple"),
+        ]
+    ]
+    await update.message.reply_text(
+        "Pick a panel style:", reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+    return CHOOSE_STYLE
+
+
+async def choose_style(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    style = query.data.split("_", 1)[1]
+    context.user_data["style"] = style
+    await query.edit_message_text("Coin name? (e.g. ETHUSDT)")
     return COIN
 
 
@@ -147,7 +167,7 @@ async def got_margin(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     d = context.user_data
     data = calc(d["coin"], d["mode"], d["leverage"], d["side"], d["entry"], d["mark"], d["margin"])
-    img = render(data)
+    img = render(data, d.get("style", "full"))
 
     await update.message.reply_photo(photo=img, caption=f"{data['coin']} {data['mode']} {data['leverage']:g}x {data['side']}")
     await update.message.reply_text("Send /new to make another.")
@@ -190,8 +210,14 @@ def main():
             ENTRY: [MessageHandler(filters.TEXT & ~filters.COMMAND, got_entry)],
             MARK: [MessageHandler(filters.TEXT & ~filters.COMMAND, got_mark)],
             MARGIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, got_margin)],
+            CHOOSE_STYLE: [CallbackQueryHandler(choose_style)],
         },
-        fallbacks=[CommandHandler("cancel", cancel), CommandHandler("start", start), CommandHandler("new", newcard)],
+        fallbacks=[
+            CommandHandler("cancel", cancel),
+            CommandHandler("start", start),
+            CommandHandler("new", newcard),
+            CallbackQueryHandler(choose_style),
+        ],
         allow_reentry=True,
     )
     app.add_handler(conv)
