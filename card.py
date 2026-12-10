@@ -2,6 +2,7 @@ import io
 import os
 from PIL import Image, ImageDraw, ImageFont
 from template_data import BASE_CLEAN_PNG, BARS_PNG
+from compact_data import COMPACT_BASE_PNG, COMPACT_BARS_PNG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
@@ -39,6 +40,32 @@ VALUES = {
     "liq":          dict(anchor="right", x=793, bottom=519, size=29),
     "realized":     dict(anchor="right", x=731, bottom=581, size=24),
 }
+
+# compact card (828x454) has no top row and no realized row
+COMPACT_VALUES = {
+    "pnl":          dict(anchor="left",  x=31,  bottom=154, size=37),
+    "roi":          dict(anchor="right", x=796, bottom=154, size=37),
+    "size":         dict(anchor="left",  x=31,  bottom=245, size=29),
+    "margin":       dict(anchor="left",  x=292, bottom=245, size=29),
+    "margin_ratio": dict(anchor="right", x=798, bottom=245, size=29),
+    "entry":        dict(anchor="left",  x=31,  bottom=334, size=29),
+    "mark":         dict(anchor="left",  x=292, bottom=334, size=29),
+    "liq":          dict(anchor="right", x=797, bottom=334, size=29),
+}
+
+GEO_FULL = dict(base=BASE_CLEAN_PNG, bars=BARS_PNG, canvas=CANVAS,
+                badge=BADGE, coin=COIN_NAME, chip=CHIP, perp=PERP, cross=CROSS,
+                bars_gap=15, bars_y=206, right=782, values=VALUES)
+
+GEO_COMPACT = dict(
+    base=COMPACT_BASE_PNG, bars=COMPACT_BARS_PNG, canvas=(828, 454),
+    badge=dict(x0=30, y0=21, x1=61, y1=52, radius=5, size=20,
+               fill=(83, 161, 119), fill_short=(200, 65, 85)),
+    coin=dict(left=72, bottom=47, size=31),
+    chip=dict(y0=21, y1=52, radius=4, size=21),
+    perp=dict(pad_x=10, bottom=47, gap_after_name=6),
+    cross=dict(pad_x=11, bottom=43, gap_after_perp=5),
+    bars_gap=14, bars_y=25, right=790, values=COMPACT_VALUES)
 
 
 def money(v):
@@ -110,45 +137,43 @@ def smooth_round(im, box, radius, fill, outline=None, width=1, scale=8):
 
 
 def render(data, style="full"):
-    im = Image.open(io.BytesIO(BASE_CLEAN_PNG)).convert("RGB")
-    assert im.size == CANVAS
+    geo = GEO_COMPACT if style == "simple" else GEO_FULL
+    B, C, CH = geo["badge"], geo["coin"], geo["chip"]
+    P, X, VALS = geo["perp"], geo["cross"], geo["values"]
+
+    im = Image.open(io.BytesIO(geo["base"])).convert("RGB")
+    assert im.size == geo["canvas"]
     d = ImageDraw.Draw(im)
 
-    simple = style == "simple"
-    # simple panel drops the baked-in Account Overview / PnL-based Close All row
-    if simple:
-        d.rectangle([0, 0, 827, 168], fill=(0, 0, 0))            # account overview row
-        d.rectangle([28, 555, 810, 592], fill=(0, 0, 0))          # realized row (label + value + chevron)
-
     # side badge: green L for long, red S for short
-    fill = BADGE["fill"] if data["side"] == "LONG" else BADGE["fill_short"]
-    smooth_round(im, [BADGE["x0"], BADGE["y0"], BADGE["x1"], BADGE["y1"]], BADGE["radius"], fill)
-    bf = ImageFont.truetype(SEMI, BADGE["size"])
+    fill = B["fill"] if data["side"] == "LONG" else B["fill_short"]
+    smooth_round(im, [B["x0"], B["y0"], B["x1"], B["y1"]], B["radius"], fill)
+    bf = ImageFont.truetype(SEMI, B["size"])
     letter = "L" if data["side"] == "LONG" else "S"
     lb = d.textbbox((0, 0), letter, font=bf)
-    bx = BADGE["x0"] + (BADGE["x1"] - BADGE["x0"] - (lb[2] - lb[0])) // 2 - lb[0]
-    by = BADGE["y0"] + (BADGE["y1"] - BADGE["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
+    bx = B["x0"] + (B["x1"] - B["x0"] - (lb[2] - lb[0])) // 2 - lb[0]
+    by = B["y0"] + (B["y1"] - B["y0"] - (lb[3] - lb[1])) // 2 - lb[1]
     d.text((bx, by), letter, font=bf, fill=WHITE)
 
-    cf = ImageFont.truetype(MED, CHIP["size"])
+    cf = ImageFont.truetype(MED, CH["size"])
     perp_label = "Perp"
     cross_label = f"{data['mode']} {data['leverage']:g}X"
     pb = d.textbbox((0, 0), perp_label, font=cf)
     cb = d.textbbox((0, 0), cross_label, font=cf)
-    perp_w = (pb[2] - pb[0]) + 2 * PERP["pad_x"]
-    cross_w = (cb[2] - cb[0]) + 2 * CROSS["pad_x"]
+    perp_w = (pb[2] - pb[0]) + 2 * P["pad_x"]
+    cross_w = (cb[2] - cb[0]) + 2 * X["pad_x"]
 
     # shrink the ticker instead of pushing the chips past the card
-    size = COIN_NAME["size"]
+    size = C["size"]
     nf = ImageFont.truetype(SEMI, size)
     nb = d.textbbox((0, 0), data["coin"], font=nf)
     nw = nb[2] - nb[0]
-    while COIN_NAME["left"] + nw + PERP["gap_after_name"] + perp_w + CROSS["gap_after_perp"] + cross_w > 782 and size > 18:
+    while C["left"] + nw + P["gap_after_name"] + perp_w + X["gap_after_perp"] + cross_w > geo["right"] and size > 18:
         size -= 1
         nf = ImageFont.truetype(SEMI, size)
         nb = d.textbbox((0, 0), data["coin"], font=nf)
         nw = nb[2] - nb[0]
-    # draw the ticker so its ink left edge lands exactly at COIN_NAME["left"]
+    # draw the ticker so its ink left edge lands exactly at C["left"]
     # (Pillow can add a small side-bearing offset; paste cropped ink to be exact)
     tw = nb[2] - nb[0]; th = nb[3] - nb[1]
     ink = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
@@ -157,20 +182,20 @@ def render(data, style="full"):
     ipx = ink.load()
     lead = next(x for x in range(tw) if any(ipx[x, y][3] > 10 for y in range(th)))
     ink = ink.crop((lead, 0, tw, th))
-    im.paste(ink, (COIN_NAME["left"], COIN_NAME["bottom"] - th), ink)
+    im.paste(ink, (C["left"], C["bottom"] - th), ink)
 
     def chip(x, label, pad_x, bottom):
         b = d.textbbox((0, 0), label, font=cf)
-        tw = b[2] - b[0]
-        w = tw + pad_x * 2
-        smooth_round(im, [x, CHIP["y0"], x + w, CHIP["y1"]], CHIP["radius"],
+        tw2 = b[2] - b[0]
+        w = tw2 + pad_x * 2
+        smooth_round(im, [x, CH["y0"], x + w, CH["y1"]], CH["radius"],
                      CHIP_FILL, CHIP_BORDER, width=1)
-        d.text((x + round((w - tw) / 2) - b[0], bottom - b[3]), label, font=cf, fill=WHITE)
+        d.text((x + round((w - tw2) / 2) - b[0], bottom - b[3]), label, font=cf, fill=WHITE)
         return x + w
 
-    perp_r = chip(COIN_NAME["left"] + nw + PERP["gap_after_name"], perp_label, PERP["pad_x"], PERP["bottom"])
-    cross_r = chip(perp_r + CROSS["gap_after_perp"], cross_label, CROSS["pad_x"], CROSS["bottom"])
-    bars = Image.open(io.BytesIO(BARS_PNG)).convert("RGBA")
+    perp_r = chip(C["left"] + nw + P["gap_after_name"], perp_label, P["pad_x"], P["bottom"])
+    cross_r = chip(perp_r + X["gap_after_perp"], cross_label, X["pad_x"], X["bottom"])
+    bars = Image.open(io.BytesIO(geo["bars"])).convert("RGBA")
     bpx = bars.load()
     for yy in range(bars.size[1]):
         for xx in range(bars.size[0]):
@@ -179,29 +204,28 @@ def render(data, style="full"):
                 bpx[xx, yy] = (GREEN[0], GREEN[1], GREEN[2], a)
             else:
                 bpx[xx, yy] = (0, 0, 0, 0)
-    im.paste(bars, (cross_r + 15, 206), bars)
+    im.paste(bars, (cross_r + geo["bars_gap"], geo["bars_y"]), bars)
 
     pnl_color = GREEN if data["pnl"] >= 0 else RED
     roi_color = GREEN if data["roi"] >= 0 else RED
     realized_color = GREEN if data["realized"] >= 0 else RED
-
-    def V(key, text, color=WHITE):
-        s = VALUES[key]
-        put(d, text, anchor=s["anchor"], x=s["x"], bottom=s["bottom"], size=s["size"], color=color)
-
-    if not simple:
-        V("current_pnl",  signed(data["pnl"]), pnl_color)
-        V("size_top",     money(data["size"]), WHITE)
-    V("pnl",          signed(data["pnl"]), pnl_color)
-    V("roi",          signed(data["roi"], "%"), roi_color)
-    V("size",         money(data["size"]), WHITE)
-    V("margin",       money(data["margin"]), WHITE)
-    V("margin_ratio", f"{data['margin_ratio']:.2f}%", GREEN)
-    V("entry",        price(data["entry"]), WHITE)
-    V("mark",         price(data["mark"]), WHITE)
-    V("liq",          price(data["liq"]) if data["liq"] > 0 else "--", WHITE)
-    if not simple:
-        V("realized",     signed(data["realized"]), realized_color)
+    items = [
+        ("current_pnl",  signed(data["pnl"]), pnl_color),
+        ("size_top",     money(data["size"]), WHITE),
+        ("pnl",          signed(data["pnl"]), pnl_color),
+        ("roi",          signed(data["roi"], "%"), roi_color),
+        ("size",         money(data["size"]), WHITE),
+        ("margin",       money(data["margin"]), WHITE),
+        ("margin_ratio", f"{data['margin_ratio']:.2f}%", GREEN),
+        ("entry",        price(data["entry"]), WHITE),
+        ("mark",         price(data["mark"]), WHITE),
+        ("liq",          price(data["liq"]) if data["liq"] > 0 else "--", WHITE),
+        ("realized",     signed(data["realized"]), realized_color),
+    ]
+    for key, text, color in items:
+        s = VALS.get(key)
+        if s:
+            put(d, text, anchor=s["anchor"], x=s["x"], bottom=s["bottom"], size=s["size"], color=color)
 
     out = io.BytesIO()
     im.save(out, format="PNG", optimize=True)
